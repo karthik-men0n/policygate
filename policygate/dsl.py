@@ -304,10 +304,6 @@ def gift_card_covers_total(
     state: ConversationState, args: dict[str, Any], params: dict[str, Any], ctx: Ctx
 ) -> CheckResult:
     """A proposed gift card has enough balance to cover the order's total item price."""
-    order, error = _order(state, args, params["order_arg"])
-    if error:
-        return error
-    assert order is not None
     user, error = _auth_user(state)
     if error:
         return error
@@ -321,6 +317,10 @@ def gift_card_covers_total(
         return _fail(f"payment method {pay_id} was not found in the user's profile")
     if str(method.get("source", "")).lower() != "gift_card":
         return _ok()
+    order, error = _order(state, args, params["order_arg"])
+    if error:
+        return error
+    assert order is not None
     total = sum((_money(item.get("price")) for item in order.get("items") or [] if isinstance(item, dict)), Decimal("0"))
     balance = _money(method.get("balance", 0))
     if balance < total:
@@ -362,8 +362,8 @@ def items_in_order(
     assert order is not None
     items_arg = params["items_arg"]
     item_ids = args.get(items_arg)
-    if not isinstance(item_ids, list) or not item_ids:
-        return _fail(f"'{items_arg}' must be a non-empty list of item ids")
+    if not isinstance(item_ids, list):
+        return _fail(f"'{items_arg}' must be a list of item ids")
     order_item_ids = [item.get("item_id") for item in order.get("items") or [] if isinstance(item, dict)]
     for item_id in item_ids:
         if not any(_id_eq(item_id, known) for known in order_item_ids):
@@ -387,8 +387,8 @@ def _check_item_pairs(
     new_ids = args.get(params["new_items_arg"])
     if not isinstance(old_ids, list) or not isinstance(new_ids, list):
         return None, _fail("item_ids and new_item_ids must both be lists")
-    if len(old_ids) != len(new_ids) or not old_ids:
-        return None, _fail("item_ids and new_item_ids must have the same non-empty length")
+    if len(old_ids) != len(new_ids):
+        return None, _fail("item_ids and new_item_ids must have the same length")
     pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for old_id, new_id in zip(old_ids, new_ids):
         old_item = _order_item(order, old_id)
@@ -424,10 +424,6 @@ def gift_card_covers_difference(
     state: ConversationState, args: dict[str, Any], params: dict[str, Any], ctx: Ctx
 ) -> CheckResult:
     """A proposed gift card covers the non-negative price difference of an item change."""
-    pairs, error = _check_item_pairs(state, args, params, require_available=False)
-    if error:
-        return error
-    assert pairs is not None
     user, error = _auth_user(state)
     if error:
         return error
@@ -441,6 +437,10 @@ def gift_card_covers_difference(
         return _fail(f"payment method {pay_id} was not found in the user's profile")
     if str(method.get("source", "")).lower() != "gift_card":
         return _ok()
+    pairs, error = _check_item_pairs(state, args, params, require_available=False)
+    if error:
+        return error
+    assert pairs is not None
     old_total = sum((_money(old.get("price")) for old, _ in pairs), Decimal("0"))
     new_total = sum((_money(new.get("price")) for _, new in pairs), Decimal("0"))
     difference = max(Decimal("0"), new_total - old_total)
@@ -911,4 +911,36 @@ def certificate_amount(
     return _ok()
 
 
-__all__ = ["CHECKS", "Ctx", "YES", "NEG", "check"]
+# Parameter catalogue used to describe the DSL to the policy compiler. It contains
+# parameter names only, never domain rule values or policy quotes.
+CHECK_PARAMS: dict[str, list[str]] = {
+    "explicit_confirmation": ["mention_args"],
+    "authenticated": [],
+    "single_user": [],
+    "status_in": ["order_arg", "allowed"],
+    "arg_in": ["arg", "allowed"],
+    "payment_differs_from_original": ["order_arg", "pay_arg"],
+    "gift_card_covers_total": ["order_arg", "pay_arg"],
+    "once_per_order": ["order_arg", "tools"],
+    "items_in_order": ["order_arg", "items_arg"],
+    "same_product": ["order_arg", "items_arg", "new_items_arg"],
+    "gift_card_covers_difference": ["order_arg", "items_arg", "new_items_arg", "pay_arg"],
+    "refund_target_allowed": ["order_arg", "pay_arg"],
+    "user_arg_is_obtained_user": ["user_arg"],
+    "reservation_owned": ["res_arg"],
+    "max_list_len": ["arg", "max"],
+    "payment_source_counts": ["arg", "id_key", "max"],
+    "payments_in_profile": ["arg", "id_key"],
+    "payment_id_in_profile": ["pay_arg", "allowed_sources?"],
+    "basic_economy_flights_unchanged": ["res_arg", "flights_arg"],
+    "same_origin_destination": ["res_arg", "flights_arg"],
+    "no_cabin_change_if_flown": ["res_arg", "cabin_arg"],
+    "no_bag_removal": ["res_arg", "total_arg"],
+    "same_passenger_count": ["res_arg", "pax_arg"],
+    "none_flown": ["res_arg"],
+    "cancellation_eligible": ["res_arg"],
+    "compensation_eligible": ["user_arg"],
+    "certificate_amount": ["amount_arg", "per_passenger"],
+}
+
+__all__ = ["CHECKS", "CHECK_PARAMS", "Ctx", "YES", "NEG", "check"]
