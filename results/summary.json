@@ -1,0 +1,34 @@
+{
+  "tau2_commit": "9daa383b5fe51615248e320759c86a9e100ba5fa",
+  "user_model": "glm-latest",
+  "communicate_scorer": "substring",
+  "seed": 300,
+  "not_a_leaderboard_submission": true,
+  "ledger": "D:\\New folder (18)\\runs\\ledger.jsonl",
+  "rows": [
+    {
+      "domain": "retail",
+      "arm": "base",
+      "path": "D:\\tau2-bench\\data\\simulations\\pg_base_retail\\results.json",
+      "available": false
+    },
+    {
+      "domain": "airline",
+      "arm": "base",
+      "path": "D:\\tau2-bench\\data\\simulations\\pg_base_airline\\results.json",
+      "available": false
+    },
+    {
+      "domain": "retail",
+      "arm": "gated",
+      "path": "D:\\tau2-bench\\data\\simulations\\pg_gate_retail\\results.json",
+      "available": false
+    },
+    {
+      "domain": "airline",
+      "arm": "gated",
+      "path": "D:\\tau2-bench\\data\\simulations\\pg_gate_airline\\results.json",
+      "available": false
+    }
+  ]
+}
