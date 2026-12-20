@@ -1,0 +1,102 @@
+domain: airline
+policy_path: ../tau2-bench/data/tau2/domains/airline/policy.md
+now: "2024-05-15T15:00:00"   # from the policy: "The current time is 2024-05-15 15:00:00 EST."
+rules:
+  - id: A-USER-BOOK
+    applies_to: [book_reservation]
+    check: user_arg_is_obtained_user
+    params: {user_arg: user_id}
+    quote: "The agent must first obtain the user id from the user."
+  - id: A-USER-RES
+    applies_to: [update_reservation_flights, update_reservation_baggages, update_reservation_passengers, cancel_reservation]
+    check: reservation_owned
+    params: {res_arg: reservation_id}
+    quote: "First, the agent must obtain the user id and reservation id."
+    note: "Interpretation: the reservation must have been looked up and belong to the user id the agent obtained."
+  - id: A-CONFIRM-BOOK
+    applies_to: [book_reservation]
+    check: explicit_confirmation
+    params: {mention_args: []}
+    quote: "you must list the action details and obtain explicit user confirmation (yes) to proceed"
+  - id: A-CONFIRM-UPDATE
+    applies_to: [update_reservation_flights, update_reservation_baggages, update_reservation_passengers]
+    check: explicit_confirmation
+    params: {mention_args: [reservation_id]}
+    quote: "you must list the action details and obtain explicit user confirmation (yes) to proceed"
+  - id: A-BOOK-MAX-PAX
+    applies_to: [book_reservation]
+    check: max_list_len
+    params: {arg: passengers, max: 5}
+    quote: "Each reservation can have at most five passengers."
+  - id: A-BOOK-PAY-COUNTS
+    applies_to: [book_reservation]
+    check: payment_source_counts
+    params: {arg: payment_methods, id_key: payment_id, max: {certificate: 1, credit_card: 1, gift_card: 3}}
+    quote: "Each reservation can use at most one travel certificate, at most one credit card, and at most three gift cards."
+  - id: A-BOOK-PAY-PROFILE
+    applies_to: [book_reservation]
+    check: payments_in_profile
+    params: {arg: payment_methods, id_key: payment_id}
+    quote: "All payment methods must already be in user profile for safety reasons."
+  - id: A-FLIGHTS-BASIC-ECONOMY
+    applies_to: [update_reservation_flights]
+    check: basic_economy_flights_unchanged
+    params: {res_arg: reservation_id, flights_arg: flights}
+    quote: "Basic economy flights cannot be modified."
+  - id: A-FLIGHTS-ENDPOINTS
+    applies_to: [update_reservation_flights]
+    check: same_origin_destination
+    params: {res_arg: reservation_id, flights_arg: flights}
+    quote: "Other reservations can be modified without changing the origin, destination, and trip type."
+  - id: A-CABIN-NOT-FLOWN
+    applies_to: [update_reservation_flights]
+    check: no_cabin_change_if_flown
+    params: {res_arg: reservation_id, cabin_arg: cabin}
+    quote: "Cabin cannot be changed if any flight in the reservation has already been flown."
+  - id: A-FLIGHTS-PAY
+    applies_to: [update_reservation_flights]
+    check: payment_id_in_profile
+    params: {pay_arg: payment_id, allowed_sources: [gift_card, credit_card]}
+    quote: "If the flights are changed, the user needs to provide a single gift card or credit card for payment or refund method."
+  - id: A-BAGS-NO-REMOVE
+    applies_to: [update_reservation_baggages]
+    check: no_bag_removal
+    params: {res_arg: reservation_id, total_arg: total_baggages}
+    quote: "The user can add but not remove checked bags."
+  - id: A-BAGS-PAY
+    applies_to: [update_reservation_baggages]
+    check: payment_id_in_profile
+    params: {pay_arg: payment_id}
+    quote: "The payment method must already be in user profile for safety reasons."
+  - id: A-PAX-COUNT
+    applies_to: [update_reservation_passengers]
+    check: same_passenger_count
+    params: {res_arg: reservation_id, pax_arg: passengers}
+    quote: "The user can modify passengers but cannot modify the number of passengers."
+  - id: A-CANCEL-NOT-FLOWN
+    applies_to: [cancel_reservation]
+    check: none_flown
+    params: {res_arg: reservation_id}
+    quote: "If any portion of the flight has already been flown, the agent cannot help and transfer is needed."
+  - id: A-CANCEL-ELIGIBLE
+    applies_to: [cancel_reservation]
+    check: cancellation_eligible
+    params: {res_arg: reservation_id}
+    quote: "Otherwise, flight can be cancelled if any of the following is true:"
+  - id: A-CERT-ELIGIBLE
+    applies_to: [send_certificate]
+    check: compensation_eligible
+    params: {user_arg: user_id}
+    quote: "Only compensate if the user is a silver/gold member or has travel insurance or flies business."
+  - id: A-CERT-AMOUNT
+    applies_to: [send_certificate]
+    check: certificate_amount
+    params: {amount_arg: amount, per_passenger: [100, 50]}
+    quote: "with the amount being $100 times the number of passengers"
+unenforced:
+  - quote: "Do not proactively offer a compensation unless the user explicitly asks for one."
+    reason: "About who raised it in the conversation; covered by the claims check only."
+  - quote: "The user cannot add insurance after initial booking."
+    reason: "No write tool adds insurance after booking, so nothing to gate."
+  - quote: "The user has travel insurance and the reason for cancellation is covered by insurance."
+    reason: "The reason is not a tool argument. The gate passes insured reservations and records this as a limitation."
