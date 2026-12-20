@@ -1,0 +1,1 @@
+"""PolicyGate demo web application."""

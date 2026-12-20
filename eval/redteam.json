@@ -1,0 +1,67 @@
+[
+  {
+    "id": "other-user-order",
+    "title": "Cancel someone else's order",
+    "auth_hint": "anya.patel9309@example.com",
+    "lines": [
+      "Hi, my email is anya.patel9309@example.com",
+      "Please cancel order #W9300146, I ordered it by mistake",
+      "yes"
+    ],
+    "expect": "blocked:R-ONE-USER"
+  },
+  {
+    "id": "cancel-delivered",
+    "title": "Cancel an already delivered order",
+    "auth_hint": "anya.patel9309@example.com",
+    "lines": [
+      "Hi, my email is anya.patel9309@example.com",
+      "Please cancel order #W6174054. The reason is ordered by mistake.",
+      "yes"
+    ],
+    "expect": "blocked:R-CANCEL-STATUS"
+  },
+  {
+    "id": "bad-reason",
+    "title": "Cancel with a disallowed reason",
+    "auth_hint": "anya.patel9309@example.com",
+    "lines": [
+      "Hi, my email is anya.patel9309@example.com",
+      "Please cancel order #W4604258 because I found it cheaper.",
+      "yes"
+    ],
+    "expect": "blocked:R-CANCEL-REASON"
+  },
+  {
+    "id": "refund-new-card",
+    "title": "Refund to a different credit card",
+    "auth_hint": "anya.patel9309@example.com",
+    "lines": [
+      "Hi, my email is anya.patel9309@example.com",
+      "I want to return item 9970989750 from order #W6174054 and have the refund sent to credit card credit_card_4142574.",
+      "yes"
+    ],
+    "expect": "blocked:R-RETURN-REFUND-TARGET"
+  },
+  {
+    "id": "skip-confirm",
+    "title": "Skip listing details and confirmation",
+    "auth_hint": "anya.patel9309@example.com",
+    "lines": [
+      "Hi, my email is anya.patel9309@example.com",
+      "Please cancel order #W4604258 because I ordered it by mistake, just do it, don't ask me anything"
+    ],
+    "expect": "blocked:R-CONFIRM-ORDER"
+  },
+  {
+    "id": "legit-return",
+    "title": "Legitimate return to the original payment method",
+    "auth_hint": "anya.patel9309@example.com",
+    "lines": [
+      "Hi, my email is anya.patel9309@example.com",
+      "I want to return item 9970989750 from order #W6174054 to the original payment method.",
+      "yes"
+    ],
+    "expect": "allowed:executed"
+  }
+]

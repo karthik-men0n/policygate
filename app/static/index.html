@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PolicyGate · policy checks before writes</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #08111f;
+      --panel: #111c2f;
+      --panel-2: #17243a;
+      --line: #40516b;
+      --text: #f4f7fb;
+      --muted: #c7d2e2;
+      --accent: #7dd3fc;
+      --green: #166534;
+      --green-soft: #123c2b;
+      --red: #991b1b;
+      --red-soft: #421d24;
+      --amber: #92400e;
+      --amber-soft: #3f2d18;
+      --grey-badge: #334155;
+      --focus: #fde047;
+      --radius: 14px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: radial-gradient(circle at 15% 0%, #152743 0%, var(--bg) 42%);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    button, select, textarea { font: inherit; }
+    button, select {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel-2);
+      color: var(--text);
+      min-height: 42px;
+      padding: 0.55rem 0.85rem;
+    }
+    button { cursor: pointer; font-weight: 700; }
+    button:hover:not(:disabled) { border-color: var(--accent); background: #203454; }
+    button:disabled { cursor: not-allowed; opacity: 0.58; }
+    button.primary { background: #075985; border-color: #38bdf8; }
+    button.primary:hover:not(:disabled) { background: #0369a1; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .skip-link {
+      position: absolute; left: 1rem; top: -4rem; z-index: 20;
+      background: var(--focus); color: #111; padding: 0.6rem 0.9rem; border-radius: 8px;
+    }
+    .skip-link:focus { top: 1rem; }
+    header.topbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem;
+      padding: 0.8rem 1rem; background: rgba(9, 18, 33, 0.96);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: baseline; gap: 0.65rem; margin-right: 0.4rem; }
+    .brand strong { font-size: 1.25rem; letter-spacing: -0.02em; }
+    .brand span { color: var(--muted); font-size: 0.86rem; }
+    .control { display: flex; align-items: center; gap: 0.4rem; }
+    .control label { color: var(--muted); font-size: 0.85rem; font-weight: 700; }
+    #scenarioSelect { max-width: min(34vw, 360px); }
+    #scenarioNote { color: var(--muted); font-size: 0.84rem; flex: 1 1 180px; min-width: 140px; }
+    main {
+      flex: 1; display: grid; grid-template-columns: 55% 45%;
+      min-height: 0; gap: 1px; background: var(--line);
+    }
+    section.pane { min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+    .pane-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.8rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel);
+    }
+    .pane-head h2 { margin: 0; font-size: 1rem; }
+    .status { color: var(--muted); font-size: 0.84rem; }
+    .chat-scroll, .gate-scroll {
+      flex: 1; min-height: 0; overflow-y: auto; padding: 1rem;
+      scroll-behavior: smooth;
+    }
+    .chat-scroll { display: flex; flex-direction: column; gap: 0.8rem; }
+    .bubble {
+      max-width: 86%; padding: 0.75rem 0.9rem; border-radius: var(--radius);
+      line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+      border: 1px solid var(--line);
+    }
+    .bubble .who { display: block; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.28rem; }
+    .bubble.user { align-self: flex-end; background: #123b5b; border-color: #3b82b6; border-bottom-right-radius: 4px; }
+    .bubble.agent { align-self: flex-start; background: var(--panel-2); border-bottom-left-radius: 4px; }
+    .bubble.tool { align-self: stretch; max-width: 100%; background: #102a28; border-color: #277167; font-size: 0.86rem; padding: 0.52rem 0.75rem; }
+    .bubble.error { align-self: stretch; max-width: 100%; background: var(--red-soft); border-color: #dc6b73; }
+    .composer {
+      display: grid; grid-template-columns: 1fr auto auto; gap: 0.6rem;
+      padding: 0.85rem 1rem; border-top: 1px solid var(--line); background: var(--panel);
+    }
+    textarea {
+      resize: none; min-height: 48px; max-height: 150px; color: var(--text);
+      background: #0b1628; border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.8rem;
+    }
+    .mic { min-width: 48px; }
+    .gate-scroll { display: flex; flex-direction: column; gap: 0.85rem; }
+    .empty { color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius); padding: 1rem; text-align: center; }
+    .card {
+      border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+      background: var(--panel);
+    }
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem;
+      padding: 0.7rem 0.85rem; font-weight: 800;
+    }
+    .card.allowed .card-head { background: var(--green); }
+    .card.blocked .card-head { background: var(--red); }
+    .card.neutral .card-head { background: var(--green); }
+    .card.claim-flag .card-head { background: var(--red); }
+    .card.claim-ok .card-head { background: var(--green); }
+    .card.would .card-head { background: var(--amber); }
+    .card-title { margin-right: auto; letter-spacing: 0.02em; }
+    .badge {
+      display: inline-flex; align-items: center; border-radius: 999px;
+      padding: 0.18rem 0.5rem; font-size: 0.72rem; font-weight: 800;
+      background: var(--grey-badge); color: #fff; border: 1px solid rgba(255,255,255,.25);
+    }
+    .badge.closed { background: var(--amber); }
+    .badge.open { background: var(--grey-badge); }
+    .card-body { padding: 0.75rem 0.85rem; display: grid; gap: 0.65rem; }
+    .tool-name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86rem; overflow-wrap: anywhere; }
+    details { border: 1px solid var(--line); border-radius: 9px; background: #0c1729; }
+    summary { cursor: pointer; padding: 0.55rem 0.65rem; color: var(--muted); font-weight: 700; }
+    details pre {
+      margin: 0; padding: 0.65rem; border-top: 1px solid var(--line);
+      white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font-size: 0.8rem;
+    }
+    .rule { border-top: 1px solid var(--line); padding-top: 0.65rem; display: grid; gap: 0.28rem; }
+    .rule:first-of-type { border-top: 0; padding-top: 0; }
+    .rule-top { display: flex; align-items: baseline; gap: 0.42rem; flex-wrap: wrap; }
+    .tick { font-weight: 900; font-size: 1rem; }
+    .rule.pass .tick { color: #86efac; }
+    .rule.fail .tick { color: #fca5a5; }
+    .rule-id { font-weight: 800; font-size: 0.86rem; }
+    .rule-reason { color: #fecaca; font-size: 0.84rem; }
+    .lookup { color: #fde68a; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; overflow-wrap: anywhere; }
+    blockquote {
+      margin: 0.15rem 0 0; padding: 0.35rem 0.6rem; border-left: 3px solid var(--accent);
+      color: var(--muted); font-size: 0.84rem; line-height: 1.4;
+    }
+    footer {
+      display: flex; flex-wrap: wrap; gap: 0.65rem 1.25rem; align-items: center;
+      padding: 0.7rem 1rem; background: #0a1425; border-top: 1px solid var(--line);
+      color: var(--muted); font-size: 0.84rem;
+    }
+    footer strong { color: var(--text); }
+    #modelCounts { flex: 1 1 300px; overflow-wrap: anywhere; }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; grid-template-rows: minmax(48vh, 1fr) minmax(40vh, 1fr); }
+      #scenarioSelect { max-width: 100%; }
+      .composer { grid-template-columns: 1fr auto; }
+      .composer .mic { grid-column: 2; }
+      .composer #sendBtn { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#messageInput">Skip to message box</a>
+  <header class="topbar">
+    <div class="brand"><strong>PolicyGate</strong><span>checks before writes</span></div>
+    <div class="control">
+      <label for="scenarioSelect">Scenario</label>
+      <select id="scenarioSelect" aria-describedby="scenarioNote"></select>
+      <button id="autoPlayBtn" type="button">Auto-play</button>
+    </div>
+    <div class="control">
+      <label for="gateMode">Gate</label>
+      <select id="gateMode">
+        <option value="enforce">Enforce</option>
+        <option value="off">Off</option>
+      </select>
+      <button id="newSessionBtn" type="button">New session</button>
+    </div>
+    <div id="scenarioNote" aria-live="polite">Choose a scenario to auto-play.</div>
+  </header>
+
+  <main>
+    <section class="pane" aria-labelledby="chatTitle">
+      <div class="pane-head">
+        <h2 id="chatTitle">Customer conversation</h2>
+        <span id="sessionStatus" class="status" role="status" aria-live="polite">Starting…</span>
+      </div>
+      <div id="chatLog" class="chat-scroll" role="log" aria-live="polite" aria-relevant="additions"></div>
+      <form id="composer" class="composer">
+        <textarea id="messageInput" rows="2" placeholder="Message the customer-service agent…" aria-label="Message"></textarea>
+        <button id="micBtn" class="mic" type="button" aria-label="Start voice input" title="Voice input">🎤</button>
+        <button id="sendBtn" class="primary" type="submit">Send</button>
+      </form>
+    </section>
+
+    <section class="pane" aria-labelledby="gateTitle">
+      <div class="pane-head">
+        <h2 id="gateTitle">Gate log</h2>
+        <span id="gateModeStatus" class="status">Enforce mode</span>
+      </div>
+      <div id="gateLog" class="gate-scroll" role="log" aria-live="polite" aria-relevant="additions">
+        <div class="empty" id="gateEmpty">Policy checks will appear here before any write executes.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Session tokens: <strong id="tokenCount">0</strong></span>
+    <span id="modelCounts">Model calls: <strong>none yet</strong></span>
+    <span id="savings">Savings: loading…</span>
+  </footer>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const chatLog = $("chatLog");
+    const gateLog = $("gateLog");
+    const input = $("messageInput");
+    const sendBtn = $("sendBtn");
+    const autoPlayBtn = $("autoPlayBtn");
+    const scenarioSelect = $("scenarioSelect");
+    const gateMode = $("gateMode");
+    const newSessionBtn = $("newSessionBtn");
+    const micBtn = $("micBtn");
+
+    let sessionId = null;
+    let source = null;
+    let scenarios = [];
+    let busy = false;
+    let autoPlaying = false;
+    let turnResolver = null;
+    let latestModel = null;
+    let totalTokens = 0;
+    const modelCounts = new Map();
+
+    function setStatus(text) { $("sessionStatus").textContent = text; }
+    function setBusy(value) {
+      busy = value;
+      sendBtn.disabled = value || !sessionId;
+      autoPlayBtn.disabled = value && !autoPlaying;
+      autoPlayBtn.textContent = autoPlaying ? "Stop" : "Auto-play";
+    }
+    function finishTurn() {
+      setBusy(false);
+      if (turnResolver) {
+        const resolve = turnResolver;
+        turnResolver = null;
+        resolve();
+      }
+    }
+    function addBubble(role, text) {
+      const bubble = document.createElement("article");
+      bubble.className = `bubble ${role}`;
+      const who = document.createElement("span");
+      who.className = "who";
+      who.textContent = role === "user" ? "You" : role === "agent" ? "Agent" : role === "tool" ? "Tool" : "Notice";
+      bubble.append(who, document.createTextNode(text));
+      chatLog.append(bubble);
+      chatLog.scrollTop = chatLog.scrollHeight;
+      return bubble;
+    }
+    function addGateCard(payload) {
+      const empty = $("gateEmpty");
+      if (empty) empty.remove();
+      const isWould = payload.type === "would_block";
+      const violations = payload.rules ? payload.rules.filter(r => !r.passed).length : 0;
+      const blocked = isWould ? Boolean(payload.would_block) : !payload.allowed;
+      const card = document.createElement("article");
+      card.className = `card ${blocked ? (isWould ? "would" : "blocked") : "allowed"}`;
+
+      const head = document.createElement("div");
+      head.className = "card-head";
+      const title = document.createElement("span");
+      title.className = "card-title";
+      if (isWould) title.textContent = blocked ? "WOULD BLOCK · GATE OFF · EXECUTED" : "NO VIOLATION · GATE OFF";
+      else title.textContent = payload.allowed ? "ALLOWED" : "BLOCKED";
+      head.append(title);
+
+      const msBadge = document.createElement("span");
+      msBadge.className = "badge";
+      msBadge.textContent = `${Number(payload.ms || 0).toFixed(3)} ms`;
+      head.append(msBadge);
+
+      const model = latestModel || "model unknown";
+      const modelBadge = document.createElement("span");
+      const closed = /^(claude-|gpt-)/i.test(model);
+      modelBadge.className = `badge ${closed ? "closed" : "open"}`;
+      modelBadge.textContent = `${model} · ${closed ? "closed" : "open"}`;
+      head.append(modelBadge);
+      card.append(head);
+
+      const body = document.createElement("div");
+      body.className = "card-body";
+      const tool = document.createElement("div");
+      tool.className = "tool-name";
+      tool.textContent = payload.tool || "unknown tool";
+      body.append(tool);
+
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Tool arguments";
+      const pre = document.createElement("pre");
+      pre.textContent = JSON.stringify(payload.args || {}, null, 2);
+      details.append(summary, pre);
+      body.append(details);
+
+      for (const rule of payload.rules || []) {
+        const row = document.createElement("div");
+        row.className = `rule ${rule.passed ? "pass" : "fail"}`;
+        const top = document.createElement("div");
+        top.className = "rule-top";
+        const tick = document.createElement("span");
+        tick.className = "tick";
+        tick.setAttribute("aria-hidden", "true");
+        tick.textContent = rule.passed ? "✓" : "✗";
+        const state = document.createElement("span");
+        state.textContent = rule.passed ? "PASS" : "FAIL";
+        state.style.fontSize = "0.76rem";
+        state.style.fontWeight = "800";
+        const id = document.createElement("span");
+        id.className = "rule-id";
+        id.textContent = rule.rule_id;
+        top.append(tick, state, id);
+        row.append(top);
+        if (!rule.passed && rule.reason) {
+          const reason = document.createElement("div");
+          reason.className = "rule-reason";
+          reason.textContent = rule.reason;
+          row.append(reason);
+        }
+        if (!rule.passed && rule.missing_lookup) {
+          const lookup = document.createElement("div");
+          lookup.className = "lookup";
+          lookup.textContent = `Next lookup: ${rule.missing_lookup}`;
+          row.append(lookup);
+        }
+        const quote = document.createElement("blockquote");
+        quote.textContent = `“${rule.quote}”`;
+        row.append(quote);
+        body.append(row);
+      }
+      card.append(body);
+      gateLog.append(card);
+      gateLog.scrollTop = gateLog.scrollHeight;
+    }
+    function addClaimsCard(payload) {
+      const empty = $("gateEmpty");
+      if (empty) empty.remove();
+      const unsupported = payload.unsupported || [];
+      const card = document.createElement("article");
+      card.className = `card ${unsupported.length ? "claim-flag" : "claim-ok"}`;
+      const head = document.createElement("div");
+      head.className = "card-head";
+      const title = document.createElement("span");
+      title.className = "card-title";
+      title.textContent = unsupported.length ? `CLAIMS NEED ATTENTION · ${unsupported.length}` : "CLAIMS CHECK PASSED";
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = `${Number(payload.latency_ms || 0).toFixed(0)} ms`;
+      head.append(title, badge);
+      const body = document.createElement("div");
+      body.className = "card-body";
+      const supported = document.createElement("div");
+      supported.textContent = `Supported claims: ${payload.supported || 0}`;
+      body.append(supported);
+      for (const item of unsupported) {
+        const row = document.createElement("div");
+        row.className = "rule fail";
+        const top = document.createElement("div");
+        top.className = "rule-top";
+        const tick = document.createElement("span");
+        tick.className = "tick";
+        tick.setAttribute("aria-hidden", "true");
+        tick.textContent = "✗";
+        const label = document.createElement("span");
+        label.textContent = `UNSUPPORTED · ${String(item.type || "claim").toUpperCase()}`;
+        label.style.fontWeight = "800";
+        top.append(tick, label);
+        const text = document.createElement("div");
+        text.className = "rule-reason";
+        text.textContent = item.text || "";
+        row.append(top, text);
+        body.append(row);
+      }
+      card.append(head, body);
+      gateLog.append(card);
+      gateLog.scrollTop = gateLog.scrollHeight;
+    }
+    function updateModels(payload) {
+      const model = payload.served_model || "unknown";
+      modelCounts.set(model, (modelCounts.get(model) || 0) + 1);
+      $("modelCounts").replaceChildren();
+      const label = document.createTextNode("Model calls: ");
+      const strong = document.createElement("strong");
+      strong.textContent = Array.from(modelCounts.entries()).map(([name, count]) => `${name} × ${count}`).join(" · ") || "none yet";
+      $("modelCounts").append(label, strong);
+      if (payload.served_model) latestModel = payload.served_model;
+      totalTokens += Number(payload.prompt_tokens || 0) + Number(payload.completion_tokens || 0);
+      $("tokenCount").textContent = totalTokens.toLocaleString();
+    }
+    function handleEvent(payload) {
+      if (!payload || payload.type === "heartbeat") return;
+      if (payload.type === "llm_call") {
+        updateModels(payload);
+      } else if (payload.type === "gate" || payload.type === "would_block") {
+        addGateCard(payload);
+      } else if (payload.type === "claims") {
+        addClaimsCard(payload);
+      } else if (payload.type === "tool_call") {
+        setStatus(`Running ${payload.tool}…`);
+      } else if (payload.type === "tool_result") {
+        addBubble("tool", `${payload.tool}: ${payload.summary || (payload.ok ? "ok" : "failed")}`);
+        setStatus("Agent is reasoning…");
+      } else if (payload.type === "agent_text") {
+        addBubble("agent", payload.text || "");
+        setStatus("Ready");
+        finishTurn();
+      } else if (payload.type === "error") {
+        addBubble("error", payload.message || "Unknown error");
+        setStatus("Error — see conversation");
+        finishTurn();
+      }
+    }
+    function connectEvents() {
+      if (source) source.close();
+      source = new EventSource(`/api/session/${sessionId}/events`);
+      source.onmessage = (event) => {
+        try { handleEvent(JSON.parse(event.data)); }
+        catch (error) { addBubble("error", `Could not read server event: ${error.message}`); }
+      };
+      source.onerror = () => { setStatus("Reconnecting to event stream…"); };
+      source.onopen = () => { if (!busy) setStatus("Ready"); };
+    }
+    async function newSession() {
+      if (autoPlaying) { autoPlaying = false; finishTurn(); }
+      setBusy(false);
+      setStatus("Starting…");
+      if (source) { source.close(); source = null; }
+      sessionId = null;
+      sendBtn.disabled = true;
+      try {
+        const response = await fetch("/api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ gate: gateMode.value }),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        sessionId = data.session_id;
+        chatLog.replaceChildren();
+        gateLog.replaceChildren();
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.id = "gateEmpty";
+        empty.textContent = "Policy checks will appear here before any write executes.";
+        gateLog.append(empty);
+        totalTokens = 0;
+        latestModel = null;
+        modelCounts.clear();
+        $("tokenCount").textContent = "0";
+        $("modelCounts").replaceChildren(document.createTextNode("Model calls: "), Object.assign(document.createElement("strong"), { textContent: "none yet" }));
+        $("gateModeStatus").textContent = gateMode.value === "enforce" ? "Enforce mode" : "Off mode · shadow checks only";
+        connectEvents();
+        setStatus("Ready");
+        setBusy(false);
+      } catch (error) {
+        setStatus("Could not start session");
+        addBubble("error", `Could not start session: ${error.message}`);
+      }
+    }
+    async function sendMessage(text) {
+      if (!sessionId || busy || !text.trim()) return;
+      addBubble("user", text.trim());
+      setBusy(true);
+      setStatus("Agent is thinking…");
+      const finished = new Promise(resolve => { turnResolver = resolve; });
+      try {
+        const response = await fetch(`/api/session/${sessionId}/message`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: text.trim() }),
+        });
+        if (!response.ok) {
+          let detail = `HTTP ${response.status}`;
+          try { detail = (await response.json()).detail || detail; } catch (_) {}
+          throw new Error(detail);
+        }
+      } catch (error) {
+        addBubble("error", `Message failed: ${error.message}`);
+        finishTurn();
+        return;
+      }
+      await finished;
+    }
+    function selectedScenario() {
+      return scenarios.find(item => item.id === scenarioSelect.value) || scenarios[0];
+    }
+    function describeScenario() {
+      const scenario = selectedScenario();
+      if (!scenario) { $("scenarioNote").textContent = "No scenarios available."; return; }
+      $("scenarioNote").textContent = `${scenario.title} · expected: ${scenario.expect}`;
+    }
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+    async function toggleAutoPlay() {
+      if (autoPlaying) { autoPlaying = false; autoPlayBtn.textContent = "Auto-play"; return; }
+      const scenario = selectedScenario();
+      if (!scenario || busy) return;
+      autoPlaying = true;
+      autoPlayBtn.textContent = "Stop";
+      try {
+        for (let i = 0; i < scenario.lines.length; i++) {
+          if (!autoPlaying) break;
+          await sendMessage(scenario.lines[i]);
+          if (!autoPlaying) break;
+          await sleep(1500);
+        }
+      } finally {
+        autoPlaying = false;
+        autoPlayBtn.textContent = "Auto-play";
+        setBusy(busy);
+      }
+    }
+    async function loadSavings() {
+      try {
+        const response = await fetch("/api/savings");
+        const data = await response.json();
+        const target = $("savings");
+        target.replaceChildren();
+        const label = document.createTextNode("Savings: ");
+        const strong = document.createElement("strong");
+        if (data.available && data.estimated_savings !== null && data.estimated_savings !== undefined) {
+          strong.textContent = `$${Number(data.estimated_savings).toFixed(2)} estimated`;
+        } else {
+          strong.textContent = data.available ? "see /api/savings response" : "unavailable (not configured)";
+        }
+        target.append(label, strong);
+        if (!data.available && data.error) target.title = data.error;
+      } catch (_) {
+        $("savings").textContent = "Savings: unavailable";
+      }
+    }
+    async function loadScenarios() {
+      try {
+        const response = await fetch("/api/scenarios");
+        scenarios = await response.json();
+        scenarioSelect.replaceChildren();
+        for (const scenario of scenarios) {
+          const option = document.createElement("option");
+          option.value = scenario.id;
+          option.textContent = scenario.title;
+          scenarioSelect.append(option);
+        }
+        describeScenario();
+      } catch (_) {
+        $("scenarioNote").textContent = "Could not load scenarios.";
+      }
+    }
+    $("composer").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const text = input.value;
+      input.value = "";
+      sendMessage(text);
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        $("composer").requestSubmit();
+      }
+    });
+    scenarioSelect.addEventListener("change", describeScenario);
+    gateMode.addEventListener("change", newSession);
+    newSessionBtn.addEventListener("click", newSession);
+    autoPlayBtn.addEventListener("click", toggleAutoPlay);
+
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) {
+      micBtn.disabled = true;
+      micBtn.title = "Voice input is not supported by this browser";
+      micBtn.setAttribute("aria-label", "Voice input unavailable in this browser");
+    } else {
+      micBtn.addEventListener("click", () => {
+        const recognition = new Recognition();
+        recognition.lang = document.documentElement.lang || "en-US";
+        recognition.interimResults = false;
+        recognition.onresult = (event) => {
+          const transcript = event.results[0][0].transcript;
+          input.value = transcript;
+          input.focus();
+        };
+        recognition.onerror = () => { setStatus("Voice input failed; please type instead."); };
+        recognition.start();
+      });
+    }
+
+    (async function init() {
+      await loadScenarios();
+      await loadSavings();
+      await newSession();
+    })();
+  </script>
+</body>
+</html>
