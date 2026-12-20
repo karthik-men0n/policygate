@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "policygate"
+version = "0.1.0"
+description = "Deterministic written-policy gate for database-changing customer-support tool calls"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "openai>=1.40",
+    "pydantic>=2.12",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "sse-starlette>=2.2",
+    "numpy>=1.24",
+    "pytest>=8.3",
+    "tau2",
+]
+
+[tool.uv.sources]
+tau2 = { path = "../tau2-bench", editable = true }
+
+[tool.hatch.build.targets.wheel]
+packages = ["policygate"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = [
+    "ignore::DeprecationWarning:litellm.*:",
+    "ignore:Pydantic serializer warnings:UserWarning:pydantic.*:",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = ["E501"]
